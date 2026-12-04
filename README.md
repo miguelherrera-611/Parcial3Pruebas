@@ -354,14 +354,18 @@ En Moodle, **el link de su repositorio** (`https://github.com/<su-usuario>/parci
 
 ## Mi entrega
 
-**Nombre:**
+**Nombre:** TU NOMBRE COMPLETO
 
 **Cómo ejecuté las pruebas** (sistema operativo y comandos):
+Windows, PowerShell con JDK 21 y Node 24.
+- Backend: `cd backend` y `.\mvnw.cmd test`
+- E2E: `cd frontend`, `npm install`, `npx playwright install chromium` y `npx playwright test`
 
 **Casos libres** (qué prueba cada uno):
 
-- Punto 1 (caso 1.4):
-- Punto 2 (caso 2.4):
-- Punto 3 (caso 3.4):
+- Punto 1 (caso 1.4): devolver el mismo día de la fecha límite (2026-12-08) no genera multa y deja el préstamo en DEVUELTO.
+- Punto 2 (caso 2.4): una fecha con formato inválido ("2026-13-45") responde 400 con "El cuerpo de la petición no es válido" y no llama al servicio.
+- Punto 3 (caso 3.4): prestar "Estructuras de datos en Java", que no tiene ejemplares, muestra "El libro no tiene ejemplares disponibles".
 
 **Observaciones** (defectos encontrados, dificultades):
+No encontré defectos en el sistema. La dificultad principal fue configurar el JDK 21 en IntelliJ, así que ejecuté las pruebas desde la terminal usando visual como editor.

@@ -2,18 +2,25 @@
 package co.edu.cue.prestalibro.web;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import co.edu.cue.prestalibro.servicio.DetallePrestamo;
+import co.edu.cue.prestalibro.servicio.OperacionNoPermitidaException;
 import co.edu.cue.prestalibro.servicio.PrestamoServicio;
+import co.edu.cue.prestalibro.servicio.RecursoNoEncontradoException;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -36,6 +43,72 @@ class PrestamoControllerTest {
                 .andExpect(jsonPath("$[0].tituloLibro").value("El túnel"))
                 .andExpect(jsonPath("$[0].fechaLimite").value("2026-12-08"))
                 .andExpect(jsonPath("$[0].estado").value("ACTIVO"));
+    }
+
+    // 2.1 Préstamo creado
+    @Test
+    void creaPrestamo() throws Exception {
+        when(servicio.prestar(1L, 4L, LocalDate.of(2026, 12, 1))).thenReturn(prestamoActivo(7L));
+
+        mockMvc.perform(post("/api/prestamos").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"estudianteId": 1, "libroId": 4, "fechaPrestamo": "2026-12-01"}
+                        """))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Location", "/api/prestamos/7"))
+                .andExpect(jsonPath("$.id").value(7))
+                .andExpect(jsonPath("$.estado").value("ACTIVO"));
+
+        verify(servicio).prestar(1L, 4L, LocalDate.of(2026, 12, 1));
+    }
+
+    // 2.2 Validación: falta la fecha
+    @Test
+    void prestamoSinFecha() throws Exception {
+        mockMvc.perform(post("/api/prestamos").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"estudianteId": 1, "libroId": 4}
+                        """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensaje").value("La fecha del préstamo es obligatoria"));
+
+        verifyNoInteractions(servicio);
+    }
+
+    // 2.3 a) Préstamo inexistente
+    @Test
+    void devolucionPrestamoInexistente() throws Exception {
+        when(servicio.devolver(99L, LocalDate.of(2026, 12, 10)))
+                .thenThrow(new RecursoNoEncontradoException("No existe el préstamo 99"));
+
+        mockMvc.perform(post("/api/prestamos/99/devolucion").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"fechaDevolucion": "2026-12-10"}
+                        """))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.mensaje").value("No existe el préstamo 99"));
+    }
+
+    // 2.3 b) Cuarto préstamo
+    @Test
+    void cuartoPrestamo() throws Exception {
+        when(servicio.prestar(1L, 4L, LocalDate.of(2026, 12, 1)))
+                .thenThrow(new OperacionNoPermitidaException("El estudiante ya tiene 3 préstamos activos"));
+
+        mockMvc.perform(post("/api/prestamos").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"estudianteId": 1, "libroId": 4, "fechaPrestamo": "2026-12-01"}
+                        """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.mensaje").value("El estudiante ya tiene 3 préstamos activos"));
+    }
+
+    // 2.4 Caso libre: una fecha con formato inválido responde 400 y no llama al servicio
+    @Test
+    void fechaInvalida() throws Exception {
+        mockMvc.perform(post("/api/prestamos").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"estudianteId": 1, "libroId": 4, "fechaPrestamo": "2026-13-45"}
+                        """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensaje").value("El cuerpo de la petición no es válido"));
+
+        verifyNoInteractions(servicio);
     }
 
     private DetallePrestamo prestamoActivo(Long id) {
